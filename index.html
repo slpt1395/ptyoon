@@ -1,0 +1,730 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Activity,
+  RotateCcw,
+  ArrowUpRight,
+  ShieldAlert,
+  Play,
+  Pause,
+  RefreshCcw,
+} from 'lucide-react';
+
+const PHASES = {
+  acute: {
+    label: '급성기',
+    summary: '통증 조절, 보호, 가벼운 가동성 회복 중심',
+    precautions: [
+      '심한 야간통',
+      '뚜렷한 염증 징후',
+      '움직일수록 통증이 빠르게 증가하면 즉시 중단',
+    ],
+    exercises: [
+      {
+        id: 'pendulum',
+        name: '진자 운동',
+        target: '통증 감소, 관절 부담이 적은 초기 가동성 회복',
+        reps: '30초 × 3세트',
+        instruction:
+          '몸통을 약간 숙이고 팔 힘을 빼서 작은 원 또는 앞뒤 진자 움직임을 수행합니다.',
+        feedbackType: 'pendulum',
+        cues: ['어깨에 힘 빼기', '통증 없는 작은 범위', '몸통 반동 과도하지 않기'],
+        targetAngle: 25,
+      },
+      {
+        id: 'scapular-set',
+        name: '어깨뼈 세팅',
+        target: '어깨뼈 안정화',
+        reps: '10회 × 5초 유지',
+        instruction:
+          '가슴을 편 상태에서 어깨를 으쓱하지 말고 어깨뼈를 가볍게 뒤아래로 모읍니다.',
+        feedbackType: 'scapula',
+        cues: ['어깨 으쓱 금지', '목 긴장 최소화', '부드럽게 유지'],
+        targetAngle: 5,
+      },
+      {
+        id: 'table-slide',
+        name: '테이블 슬라이드',
+        target: '전방 거상 보조 가동성 회복',
+        reps: '8~10회',
+        instruction:
+          '책상 위 수건에 손을 올리고 몸통을 전진시키며 팔을 천천히 앞으로 보냅니다.',
+        feedbackType: 'flexion',
+        cues: ['통증 없는 범위', '어깨 으쓱 금지', '천천히 전진'],
+        targetAngle: 70,
+      },
+    ],
+  },
+  subacute: {
+    label: '아급성기',
+    summary: '가동성 증가와 저강도 근활성 회복 중심',
+    precautions: [
+      '운동 후 통증이 24시간 이상 뚜렷하게 증가하면 강도 조절',
+      '보상 움직임이 증가하면 범위 축소',
+    ],
+    exercises: [
+      {
+        id: 'assisted-flexion',
+        name: '보조 전방 거상',
+        target: '거상 가동범위 회복',
+        reps: '10회 × 2~3세트',
+        instruction: '건측 손 또는 막대를 이용해 아픈 팔을 천천히 위로 올립니다.',
+        feedbackType: 'flexion',
+        cues: ['통증 0~3/10 범위', '몸통 젖힘 최소화', '호흡 유지'],
+        targetAngle: 120,
+      },
+      {
+        id: 'abduction',
+        name: '가쪽 들기 패턴 훈련',
+        target: '가쪽 들기 조절',
+        reps: '8~10회 × 2세트',
+        instruction:
+          '엄지를 위로 향한 상태에서 통증 없는 범위까지 팔을 옆으로 듭니다.',
+        feedbackType: 'abduction',
+        cues: ['어깨 으쓱 금지', '몸통 기울임 금지', '범위보다 질 우선'],
+        targetAngle: 90,
+      },
+      {
+        id: 'external-rotation',
+        name: '바깥돌림 등척성',
+        target: '회전근개 초기 활성화',
+        reps: '10회 × 5초 유지',
+        instruction:
+          '팔꿈치를 몸통 옆에 붙이고 벽 또는 수건에 가볍게 밀어 바깥돌림 힘을 줍니다.',
+        feedbackType: 'rotation',
+        cues: ['팔꿈치 몸통 옆 유지', '손목 꺾지 않기', '통증 없는 강도'],
+        targetAngle: 20,
+      },
+    ],
+  },
+  chronic: {
+    label: '만성기',
+    summary: '기능 회복, 조절 능력 향상, 점진적 부하 중심',
+    precautions: ['통증보다 품질 우선', '피로가 심하면 세트 감소', '저항은 단계적으로 증가'],
+    exercises: [
+      {
+        id: 'full-can',
+        name: '풀 캔 거상',
+        target: '어깨 거상 기능 회복',
+        reps: '10~12회 × 2~3세트',
+        instruction:
+          '엄지를 위로 한 상태에서 어깨면(scaption plane) 방향으로 팔을 들어 올립니다.',
+        feedbackType: 'scaption',
+        cues: ['목 긴장 줄이기', '어깨면 유지', '반동 없이 천천히'],
+        targetAngle: 140,
+      },
+      {
+        id: 'wall-slide-plus',
+        name: '월 슬라이드 플러스',
+        target: '앞톱니근 및 어깨뼈 상방회전',
+        reps: '10회 × 2세트',
+        instruction:
+          '벽에 전완을 대고 위로 미끄러뜨린 뒤 끝범위에서 가볍게 더 밀어냅니다.',
+        feedbackType: 'wallslide',
+        cues: ['갈비뼈 과신전 방지', '어깨 으쓱 최소화', '끝범위에서 부드럽게 밀기'],
+        targetAngle: 150,
+      },
+      {
+        id: 'functional-reach',
+        name: '기능적 도달 훈련',
+        target: '일상 동작 복귀',
+        reps: '8방향 × 2세트',
+        instruction: '앞, 옆, 위 방향으로 천천히 도달하며 자세 정렬을 유지합니다.',
+        feedbackType: 'reach',
+        cues: ['몸통 보상 최소화', '정렬 유지', '통증 악화 시 범위 감소'],
+        targetAngle: 130,
+      },
+    ],
+  },
+};
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+function computeScore(currentAngle, targetAngle, shrugging, trunkCompensation) {
+  const safeCurrent = Number.isFinite(currentAngle) ? currentAngle : 0;
+  const safeTarget = Math.max(1, targetAngle || 1);
+  const angleError = Math.abs(safeTarget - safeCurrent);
+  const anglePenalty = clamp(Math.round((angleError / safeTarget) * 55), 0, 55);
+  const shrugPenalty = shrugging ? 20 : 0;
+  const trunkPenalty = trunkCompensation ? 15 : 0;
+  return clamp(100 - anglePenalty - shrugPenalty - trunkPenalty, 0, 100);
+}
+
+function getFeedback(exercise, currentAngle, shrugging, trunkCompensation) {
+  const score = computeScore(currentAngle, exercise.targetAngle, shrugging, trunkCompensation);
+  const angleText = `${Math.round(currentAngle)}°`;
+
+  switch (exercise.feedbackType) {
+    case 'pendulum':
+      return {
+        score,
+        angle: currentAngle,
+        message:
+          score >= 80
+            ? `진자 운동 범위가 적절합니다. 현재 추정 범위: ${angleText}`
+            : `진자 운동은 더 작고 편안한 범위가 좋습니다. 현재 추정 범위: ${angleText}`,
+      };
+    case 'scapula': {
+      let message = '어깨뼈 세팅을 확인하세요.';
+      if (shrugging) message = '어깨가 올라갑니다. 목 힘을 줄이고 어깨뼈를 부드럽게 뒤아래로 정렬하세요.';
+      else if (score >= 80) message = '어깨뼈 세팅이 비교적 안정적입니다.';
+      return { score, angle: currentAngle, message };
+    }
+    case 'rotation': {
+      let message = `바깥돌림 수행 추정 범위: ${angleText}`;
+      if (trunkCompensation) message += ' · 몸통 보상을 줄여 주세요.';
+      else if (score >= 80) message += ' · 팔꿈치 위치가 비교적 안정적입니다.';
+      return { score, angle: currentAngle, message };
+    }
+    case 'abduction': {
+      let message = `가쪽 들기 범위 추정: ${angleText}`;
+      if (shrugging) message += ' · 상부 승모근 보상이 의심됩니다.';
+      else message += ' · 어깨 으쓱 없이 비교적 잘 수행 중입니다.';
+      if (trunkCompensation) message += ' · 몸통 기울임을 줄여 주세요.';
+      return { score, angle: currentAngle, message };
+    }
+    default: {
+      let message = `현재 거상 각도 추정: ${angleText}`;
+      if (shrugging) message += ' · 어깨가 올라가고 있습니다.';
+      else message += ' · 어깨 으쓱 없이 잘 수행 중입니다.';
+      if (trunkCompensation) message += ' · 몸통 보상이 보입니다.';
+      return { score, angle: currentAngle, message };
+    }
+  }
+}
+
+function runUtilityTests() {
+  const tests = [
+    {
+      name: 'clamp lower bound',
+      pass: clamp(-10, 0, 100) === 0,
+    },
+    {
+      name: 'clamp upper bound',
+      pass: clamp(120, 0, 100) === 100,
+    },
+    {
+      name: 'computeScore perfect form',
+      pass: computeScore(90, 90, false, false) === 100,
+    },
+    {
+      name: 'computeScore penalties applied',
+      pass: computeScore(90, 90, true, true) === 65,
+    },
+    {
+      name: 'getFeedback returns numeric angle',
+      pass: typeof getFeedback(PHASES.subacute.exercises[0], 110, false, false).angle === 'number',
+    },
+  ];
+
+  return tests;
+}
+
+function ExerciseIllustration({ angle, trackedSide, isAnimating }) {
+  const shoulderX = trackedSide === 'right' ? 130 : 170;
+  const direction = trackedSide === 'right' ? 1 : -1;
+  const radians = ((180 - angle) * Math.PI) / 180;
+  const armLength = 85;
+  const elbowX = shoulderX + direction * Math.cos(radians) * armLength;
+  const elbowY = 85 - Math.sin(radians) * armLength;
+
+  return (
+    <div className="rounded-2xl bg-slate-900 p-4 text-white">
+      <div className="mb-3 text-sm text-slate-300">상단 동작 안내 패널</div>
+      <div className="grid gap-4 md:grid-cols-[1fr_220px] md:items-center">
+        <div>
+          <div className="text-lg font-medium">권장 각도 가이드: {Math.round(angle)}°</div>
+          <div className="mt-2 text-sm leading-6 text-slate-300">
+            단순화된 시각 가이드입니다. 실제 임상 적용 시에는 카메라 기반 관절 추정 또는 치료사 검증이 필요합니다.
+          </div>
+        </div>
+        <div className="flex justify-center">
+          <motion.svg
+            viewBox="0 0 300 180"
+            className="h-36 w-full max-w-[220px]"
+            animate={isAnimating ? { scale: [1, 1.01, 1] } : { scale: 1 }}
+            transition={{ duration: 1.8, repeat: isAnimating ? Infinity : 0 }}
+          >
+            <circle cx="150" cy="28" r="14" fill="currentColor" className="text-white/90" />
+            <line x1="150" y1="42" x2="150" y2="118" stroke="currentColor" strokeWidth="10" className="text-white/80" strokeLinecap="round" />
+            <line x1="150" y1="65" x2="100" y2="92" stroke="currentColor" strokeWidth="10" className="text-white/70" strokeLinecap="round" />
+            <line x1="150" y1="65" x2={shoulderX} y2="85" stroke="currentColor" strokeWidth="10" className="text-emerald-300" strokeLinecap="round" />
+            <line
+              x1={shoulderX}
+              y1="85"
+              x2={elbowX}
+              y2={elbowY}
+              stroke="currentColor"
+              strokeWidth="10"
+              className="text-emerald-300"
+              strokeLinecap="round"
+            />
+            <line x1="150" y1="118" x2="118" y2="162" stroke="currentColor" strokeWidth="10" className="text-white/70" strokeLinecap="round" />
+            <line x1="150" y1="118" x2="182" y2="162" stroke="currentColor" strokeWidth="10" className="text-white/70" strokeLinecap="round" />
+          </motion.svg>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function ShoulderHomeProgramApp() {
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+
+  const [phase, setPhase] = useState('acute');
+  const [exerciseIndex, setExerciseIndex] = useState(0);
+  const [trackedSide, setTrackedSide] = useState('right');
+  const [cameraOn, setCameraOn] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState('카메라가 꺼져 있습니다.');
+  const [currentAngle, setCurrentAngle] = useState(45);
+  const [shrugging, setShrugging] = useState(false);
+  const [trunkCompensation, setTrunkCompensation] = useState(false);
+  const [isAnimating, setIsAnimating] = useState(true);
+
+  const phaseData = PHASES[phase];
+  const currentExercise = phaseData.exercises[exerciseIndex];
+  const feedback = useMemo(
+    () => getFeedback(currentExercise, currentAngle, shrugging, trunkCompensation),
+    [currentExercise, currentAngle, shrugging, trunkCompensation]
+  );
+
+  const utilityTests = useMemo(() => runUtilityTests(), []);
+
+  const riskNotice = useMemo(
+    () => [
+      '이 앱은 교육용 프로토타입이며 진단 도구가 아닙니다.',
+      '마비, 외상 직후, 야간통 악화, 감각 이상, 급격한 근력 저하가 있으면 전문가 평가가 우선입니다.',
+      '통증이 5/10 이상으로 증가하거나 운동 후 24시간 이상 악화되면 강도를 낮추세요.',
+    ],
+    []
+  );
+
+  useEffect(() => {
+    setCurrentAngle(currentExercise.targetAngle);
+    setShrugging(false);
+    setTrunkCompensation(false);
+  }, [currentExercise]);
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    async function startCamera() {
+      if (!cameraOn) {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+        if (videoRef.current) {
+          videoRef.current.srcObject = null;
+        }
+        setCameraStatus('카메라가 꺼져 있습니다.');
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraStatus('이 브라우저는 카메라 접근을 지원하지 않습니다.');
+        return;
+      }
+
+      try {
+        setCameraStatus('카메라 연결 중입니다...');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+        setCameraStatus('카메라가 연결되었습니다. 화면을 보며 자세를 확인하세요.');
+      } catch (error) {
+        console.error(error);
+        setCameraStatus('카메라 권한이 없거나 장치를 사용할 수 없습니다. 브라우저 권한을 확인하세요.');
+        setCameraOn(false);
+      }
+    }
+
+    startCamera();
+  }, [cameraOn]);
+
+  const nextExercise = () => {
+    setExerciseIndex((prev) => (prev + 1) % phaseData.exercises.length);
+  };
+
+  const prevExercise = () => {
+    setExerciseIndex((prev) => (prev - 1 + phaseData.exercises.length) % phaseData.exercises.length);
+  };
+
+  const resetPractice = () => {
+    setCurrentAngle(currentExercise.targetAngle);
+    setShrugging(false);
+    setTrunkCompensation(false);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-4 md:p-6">
+      <div className="mx-auto max-w-7xl space-y-4">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+        >
+          <Card className="lg:col-span-2 rounded-2xl shadow-sm">
+            <CardHeader>
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div>
+                  <CardTitle className="text-2xl">어깨 통증 홈프로그램 코치</CardTitle>
+                  <CardDescription className="pt-1 text-base">
+                    상단은 단계별 운동 안내, 하단은 카메라 화면과 수행 피드백입니다.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="secondary" className="rounded-full px-3 py-1 text-sm">
+                    안정 실행 버전
+                  </Badge>
+                  <Badge variant="outline" className="rounded-full px-3 py-1 text-sm">
+                    카메라 미리보기 지원
+                  </Badge>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-3">
+              <div className="space-y-2">
+                <div className="text-sm font-medium">단계 선택</div>
+                <Select
+                  value={phase}
+                  onValueChange={(value) => {
+                    setPhase(value);
+                    setExerciseIndex(0);
+                  }}
+                >
+                  <SelectTrigger className="rounded-2xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="acute">급성기</SelectItem>
+                    <SelectItem value="subacute">아급성기</SelectItem>
+                    <SelectItem value="chronic">만성기</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-medium">추적 측</div>
+                <Select value={trackedSide} onValueChange={setTrackedSide}>
+                  <SelectTrigger className="rounded-2xl">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="right">오른쪽 어깨</SelectItem>
+                    <SelectItem value="left">왼쪽 어깨</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-sm font-medium">카메라 상태</div>
+                <Button
+                  className="w-full rounded-2xl"
+                  variant={cameraOn ? 'default' : 'outline'}
+                  onClick={() => setCameraOn((prev) => !prev)}
+                >
+                  <Camera className="mr-2 h-4 w-4" />
+                  {cameraOn ? '카메라 끄기' : '카메라 켜기'}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-2xl shadow-sm">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <ShieldAlert className="h-5 w-5" /> 안전 체크
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm leading-6 text-slate-700">
+              {riskNotice.map((item, idx) => (
+                <div key={idx} className="rounded-xl bg-slate-100 p-3">
+                  {item}
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="xl:col-span-2"
+          >
+            <Card className="h-full rounded-2xl shadow-sm">
+              <CardHeader>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <CardTitle className="text-xl">운동 프로그램</CardTitle>
+                    <CardDescription className="pt-1 text-base">
+                      {phaseData.label} · {phaseData.summary}
+                    </CardDescription>
+                  </div>
+                  <Badge className="rounded-full px-3 py-1">
+                    {exerciseIndex + 1} / {phaseData.exercises.length}
+                  </Badge>
+                </div>
+              </CardHeader>
+
+              <CardContent className="space-y-4">
+                <div className="rounded-2xl border bg-white p-4">
+                  <div className="mb-2 flex items-center justify-between">
+                    <div>
+                      <div className="text-xl font-semibold">{currentExercise.name}</div>
+                      <div className="mt-1 text-sm text-slate-600">{currentExercise.target}</div>
+                    </div>
+                    <Activity className="h-6 w-6" />
+                  </div>
+
+                  <ExerciseIllustration
+                    angle={currentExercise.targetAngle}
+                    trackedSide={trackedSide}
+                    isAnimating={isAnimating}
+                  />
+
+                  <div className="mt-4 text-sm leading-6 text-slate-700">
+                    <div>
+                      <span className="font-medium">권장 수행량:</span> {currentExercise.reps}
+                    </div>
+                    <div className="mt-2">{currentExercise.instruction}</div>
+                  </div>
+                </div>
+
+                <div className="grid gap-2">
+                  {currentExercise.cues.map((cue, idx) => (
+                    <div key={idx} className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
+                      • {cue}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl bg-amber-50 p-4">
+                  <div className="mb-2 flex items-center gap-2 font-medium text-amber-900">
+                    <AlertTriangle className="h-4 w-4" /> 주의사항
+                  </div>
+                  <div className="space-y-1 text-sm text-amber-900">
+                    {phaseData.precautions.map((item, idx) => (
+                      <div key={idx}>- {item}</div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Button variant="outline" className="flex-1 rounded-2xl" onClick={prevExercise}>
+                    <RotateCcw className="mr-2 h-4 w-4" /> 이전
+                  </Button>
+                  <Button className="flex-1 rounded-2xl" onClick={nextExercise}>
+                    <CheckCircle2 className="mr-2 h-4 w-4" /> 다음
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="xl:col-span-3"
+          >
+            <Card className="h-full rounded-2xl shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-xl">카메라 기반 자기 확인 및 피드백</CardTitle>
+                <CardDescription className="text-base">
+                  아래 화면에서 자신의 자세를 보며 수행합니다. 현재 버전은 안정적인 실행을 위해 브라우저 카메라 미리보기와 피드백 시뮬레이션을 제공합니다.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="relative overflow-hidden rounded-2xl bg-slate-950">
+                  {cameraOn ? (
+                    <>
+                      <video
+                        ref={videoRef}
+                        muted
+                        playsInline
+                        autoPlay
+                        className="aspect-video w-full scale-x-[-1] object-cover"
+                      />
+                      <div className="pointer-events-none absolute inset-0">
+                        <div className="absolute left-1/2 top-[24%] h-5 w-5 -translate-x-1/2 rounded-full border-2 border-emerald-400" />
+                        <div
+                          className={`absolute top-[39%] h-5 w-5 rounded-full border-2 border-emerald-400 ${
+                            trackedSide === 'right' ? 'left-[61%]' : 'left-[39%]'
+                          }`}
+                        />
+                        <div
+                          className={`absolute top-[56%] h-5 w-5 rounded-full border-2 border-emerald-400 ${
+                            trackedSide === 'right' ? 'left-[66%]' : 'left-[34%]'
+                          }`}
+                        />
+                        <div className="absolute bottom-4 left-4 rounded-xl bg-black/55 px-3 py-2 text-sm text-white">
+                          {cameraStatus}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex aspect-video flex-col items-center justify-center gap-3 text-slate-300">
+                      <Camera className="h-8 w-8" />
+                      <div>카메라가 꺼져 있습니다.</div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <Card className="rounded-2xl border-0 bg-slate-100 shadow-none md:col-span-2">
+                    <CardContent className="p-4">
+                      <div className="mb-2 text-sm font-medium text-slate-600">실시간 피드백</div>
+                      <div className="text-base font-semibold leading-7 text-slate-900">{feedback.message}</div>
+                      <div className="mt-3">
+                        <Progress value={feedback.score} className="h-3" />
+                        <div className="mt-2 text-sm text-slate-600">움직임 품질 점수: {feedback.score} / 100</div>
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="rounded-2xl border-0 bg-slate-100 shadow-none">
+                    <CardContent className="p-4">
+                      <div className="mb-2 text-sm font-medium text-slate-600">측정 정보</div>
+                      <div className="space-y-2 text-sm text-slate-800">
+                        <div>
+                          단계: <span className="font-medium">{phaseData.label}</span>
+                        </div>
+                        <div>
+                          운동: <span className="font-medium">{currentExercise.name}</span>
+                        </div>
+                        <div>
+                          추적 측: <span className="font-medium">{trackedSide === 'right' ? '오른쪽' : '왼쪽'}</span>
+                        </div>
+                        <div>
+                          수행 추정각: <span className="font-medium">{Math.round(feedback.angle ?? 0)}°</span>
+                        </div>
+                        <div>
+                          목표각: <span className="font-medium">{currentExercise.targetAngle}°</span>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+
+                <Card className="rounded-2xl border-0 bg-white shadow-sm">
+                  <CardContent className="space-y-4 p-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant={isAnimating ? 'default' : 'outline'}
+                        className="rounded-2xl"
+                        onClick={() => setIsAnimating((prev) => !prev)}
+                      >
+                        {isAnimating ? <Pause className="mr-2 h-4 w-4" /> : <Play className="mr-2 h-4 w-4" />}
+                        {isAnimating ? '가이드 애니메이션 정지' : '가이드 애니메이션 재생'}
+                      </Button>
+                      <Button type="button" variant="outline" className="rounded-2xl" onClick={resetPractice}>
+                        <RefreshCcw className="mr-2 h-4 w-4" /> 자세 값 초기화
+                      </Button>
+                    </div>
+
+                    <div>
+                      <div className="mb-2 text-sm font-medium text-slate-700">수행 추정각 조절</div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={180}
+                        value={currentAngle}
+                        onChange={(e) => setCurrentAngle(Number(e.target.value))}
+                        className="w-full"
+                      />
+                    </div>
+
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <label className="flex items-center gap-2 rounded-2xl bg-slate-100 p-3 text-sm text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={shrugging}
+                          onChange={(e) => setShrugging(e.target.checked)}
+                        />
+                        어깨 으쓱 보상 있음
+                      </label>
+                      <label className="flex items-center gap-2 rounded-2xl bg-slate-100 p-3 text-sm text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={trunkCompensation}
+                          onChange={(e) => setTrunkCompensation(e.target.checked)}
+                        />
+                        몸통 보상 있음
+                      </label>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl border border-dashed shadow-none">
+                  <CardContent className="p-4 text-sm leading-6 text-slate-700">
+                    <div className="font-medium">개발 확장 아이디어</div>
+                    <div className="mt-2">
+                      1) 실제 포즈 추정 SDK 연동, 2) 환자별 통증 점수와 ROM 기록 저장, 3) 치료사 포털 연동,
+                      4) 운동별 목표 각도 자동 설정, 5) 텔레리햅 세션 보고서 출력 기능을 추가할 수 있습니다.
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="rounded-2xl border-0 bg-slate-100 shadow-none">
+                  <CardContent className="p-4">
+                    <div className="mb-3 font-medium text-slate-800">유틸리티 테스트</div>
+                    <div className="grid gap-2">
+                      {utilityTests.map((test) => (
+                        <div
+                          key={test.name}
+                          className={`rounded-xl p-3 text-sm ${test.pass ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`}
+                        >
+                          {test.pass ? 'PASS' : 'FAIL'} · {test.name}
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </div>
+      </div>
+    </div>
+  );
+}
